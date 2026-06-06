@@ -1,0 +1,52 @@
+// Title: Rare outbound domain for a target profile
+// ID: rare-outbound-domain-for-profile
+// Status: experimental
+// Platform: Microsoft Defender XDR
+// Domain: network
+// Tables: DeviceNetworkEvents
+// MITRE: TA0011, T1071
+// Detection intent: Detect a public outbound destination not seen in the user's recent baseline.
+// Analyst question: Did this user's process connect to a new external domain?
+// False positives: New SaaS usage, software update infrastructure, CDN rotation, remote work tooling, browsing noise.
+// Tuning knobs: Adjust baseline_window and detection_window; suppress known business domains, CDNs, and browser-only noise.
+// Entity outputs: Account, Host, IP, URL
+// Validation status: Seed query; static lint only.
+// Usage note: Defender XDR advanced hunting usually supports up to 30 days of raw event lookback.
+
+// --- Parameters ---
+let target_upn = "user@contoso.com";
+let baseline_window = 30d;
+let detection_window = 1d;
+
+// --- Historical baseline ---
+// Keep only distinct public RemoteUrl values seen before the recent window.
+let baseline_domains =
+    DeviceNetworkEvents
+    | where Timestamp between (ago(baseline_window) .. ago(detection_window))
+    | where InitiatingProcessAccountUpn =~ target_upn
+    | where isnotempty(RemoteUrl)
+    | where RemoteIPType == "Public"
+    | summarize by RemoteUrl;
+
+// --- Recent events ---
+DeviceNetworkEvents
+| where Timestamp >= ago(detection_window)
+| where InitiatingProcessAccountUpn =~ target_upn
+| where isnotempty(RemoteUrl)
+| where RemoteIPType == "Public"
+// leftanti highlights destinations not observed in the baseline set.
+| join kind=leftanti baseline_domains on RemoteUrl
+// --- Analyst-ready output ---
+| project
+    Timestamp,
+    DeviceName,
+    InitiatingProcessAccountUpn,
+    InitiatingProcessFileName,
+    InitiatingProcessVersionInfoOriginalFileName,
+    InitiatingProcessCommandLine,
+    RemoteUrl,
+    RemoteIP,
+    RemotePort,
+    Protocol,
+    ReportId
+| order by Timestamp desc

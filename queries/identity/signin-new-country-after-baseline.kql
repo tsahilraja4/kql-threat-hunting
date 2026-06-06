@@ -1,0 +1,52 @@
+// Title: Successful sign-in from a country not seen in the recent baseline
+// ID: signin-new-country-after-baseline
+// Status: experimental
+// Platform: Microsoft Sentinel
+// Domain: identity
+// Tables: SigninLogs
+// MITRE: TA0001, TA0006, T1078
+// Detection intent: Detect successful sign-ins for one profile from a country absent from the prior baseline.
+// Analyst question: Did this user just sign in successfully from a new country?
+// False positives: Travel, VPN egress changes, corporate proxy geo changes, cloud app access from managed regional services.
+// Tuning knobs: Adjust baseline_window and detection_window; suppress known VPN countries or trusted access locations if needed.
+// Entity outputs: Account, IP, Application
+// Validation status: Seed query; static lint only.
+// Usage note: If published as a Sentinel hunting query, remove hard-coded lookback unless strictly required.
+
+// --- Parameters ---
+let target_upn = "user@contoso.com";
+let baseline_window = 30d;
+let detection_window = 1d;
+
+// --- Baseline countries ---
+// Capture countries used successfully before the detection window.
+// leftanti later means recent countries that were not in this baseline set.
+let baseline_countries =
+    SigninLogs
+    | where TimeGenerated between (ago(baseline_window) .. ago(detection_window))
+    | where UserPrincipalName =~ target_upn
+    | where ResultType == 0
+    | where isnotempty(Location)
+    | summarize by UserPrincipalName, Country = tostring(Location);
+
+// --- Detection window ---
+SigninLogs
+| where TimeGenerated >= ago(detection_window)
+| where UserPrincipalName =~ target_upn
+| where ResultType == 0
+| where isnotempty(Location)
+| extend Country = tostring(Location)
+// leftanti keeps only rows that have no baseline match on UPN and Country.
+| join kind=leftanti baseline_countries on UserPrincipalName, Country
+// --- Analyst-ready output ---
+| project
+    TimeGenerated,
+    UserPrincipalName,
+    IPAddress,
+    Country,
+    LocationDetails,
+    AppDisplayName,
+    ResourceDisplayName,
+    UserAgent,
+    ResultType
+| order by TimeGenerated desc

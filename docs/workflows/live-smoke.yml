@@ -1,0 +1,22 @@
+name: live-smoke
+
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    env:
+      WORKSPACE_ID: ${{ secrets.WORKSPACE_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check smoke-test configuration
+        shell: bash
+        run: |
+          test -n "${WORKSPACE_ID:-}" || echo "WORKSPACE_ID not configured; skipping live smoke."
+      - name: Run smoke harness
+        if: env.WORKSPACE_ID != ''
+        shell: pwsh
+        run: ./scripts/smoke_run.ps1 -WorkspaceId "$env:WORKSPACE_ID"

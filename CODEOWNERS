@@ -1,0 +1,5 @@
+* @security-detection-engineering
+
+queries/ @security-detection-engineering
+scripts/ @security-detection-engineering
+sentinel/ @security-platform-engineering

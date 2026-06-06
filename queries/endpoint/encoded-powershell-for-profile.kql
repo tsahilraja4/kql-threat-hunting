@@ -1,0 +1,58 @@
+// Title: Suspicious scripted execution for a target profile
+// ID: encoded-powershell-for-profile
+// Status: tuned
+// Platform: Microsoft Defender XDR
+// Domain: endpoint
+// Tables: DeviceProcessEvents
+// MITRE: TA0002, TA0005, T1059
+// Detection intent: Find suspicious script-host activity tied to a user profile.
+// Analyst question: Did this user launch encoded or downloader-like script activity?
+// False positives: Administrator automation, endpoint management tools, software installers, security scanners.
+// Tuning knobs: Add approved script hosts or command-line tokens to allowlists; tune lookback for retention and investigation need.
+// Entity outputs: Account, Host
+// Validation status: Seed query; static lint only.
+// Usage note: Defender XDR advanced hunting usually supports up to 30 days of raw event lookback.
+
+// --- Parameters ---
+let target_upn = "user@contoso.com";
+let lookback = 7d;
+let script_hosts = dynamic([
+    "powershell.exe",
+    "pwsh.exe",
+    "cmd.exe",
+    "wscript.exe",
+    "cscript.exe",
+    "mshta.exe",
+    "rundll32.exe"
+]);
+let suspicious_terms = dynamic([
+    "encodedcommand",
+    "frombase64string",
+    "downloadstring",
+    "invoke-expression",
+    "invoke-webrequest",
+    "webclient"
+]);
+
+// --- Process selection ---
+DeviceProcessEvents
+| where Timestamp >= ago(lookback)
+| where AccountUpn =~ target_upn or InitiatingProcessAccountUpn =~ target_upn
+| where FileName in~ (script_hosts)
+// Normalize the command line once so matching is consistent.
+| extend NormalizedCmd = tolower(coalesce(ProcessCommandLine, InitiatingProcessCommandLine))
+// Use contains for the short switch and has_any for longer indexed terms.
+| where NormalizedCmd contains "-enc " or NormalizedCmd has_any (suspicious_terms)
+// --- Analyst-ready output ---
+| project
+    Timestamp,
+    DeviceName,
+    AccountUpn,
+    FileName,
+    ProcessCommandLine,
+    ProcessVersionInfoOriginalFileName,
+    InitiatingProcessCommandLine,
+    InitiatingProcessParentFileName,
+    SHA1,
+    ReportId
+| order by Timestamp desc

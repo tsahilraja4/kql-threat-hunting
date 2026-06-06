@@ -1,0 +1,48 @@
+// Title: <Human-readable detection title>
+// ID: <stable-slug-matching-filename>
+// Status: experimental | tuned | production
+// Platform: Microsoft Sentinel | Microsoft Defender XDR | Both
+// Domain: identity | admin | endpoint | network | email
+// Tables: <Exact table names>
+// MITRE: <Tactic IDs and technique IDs>
+// Detection intent: <One-sentence explanation of what this query is trying to surface>
+// Analyst question: <The first question this query answers>
+// False positives: <Expected benign causes>
+// Tuning knobs: <Thresholds, exclusions, lookback notes>
+// Entity outputs: Account | Host | IP | URL | Mailbox | Application
+// Validation status: Not tested in tenant; static lint only.
+// Usage note: If published as a Sentinel hunting query, remove hard-coded lookback unless strictly required.
+
+// --- Parameters ---
+// Keep all tunable values at the top.
+// Keep let statements contiguous and terminated with semicolons.
+let target_profile = "user@contoso.com";
+let baseline_window = 30d;
+let detection_window = 1d;
+let threshold = 5;
+
+// --- Baseline ---
+// Build the normal set or count first.
+// If this subquery is reused multiple times, consider materialize().
+let baseline =
+    SomeTable
+    | where TimeGenerated between (ago(baseline_window) .. ago(detection_window))
+    | where SomeUserField =~ target_profile
+    | summarize BaselineCount = count() by SomeDimension;
+
+// --- Detection window ---
+// Apply filters early for performance.
+// Project only the fields needed for the next stage.
+SomeTable
+| where TimeGenerated >= ago(detection_window)
+| where SomeUserField =~ target_profile
+| project TimeGenerated, SomeUserField, SomeDimension, SupportingFieldA, SupportingFieldB
+// --- Comparison logic ---
+// leftouter keeps recent rows and adds baseline context when present.
+| join kind=leftouter baseline on SomeDimension
+| extend BaselineCount = coalesce(BaselineCount, 0)
+| where BaselineCount < threshold
+// --- Analyst-ready output ---
+// End with investigation-friendly columns and a stable sort order.
+| project TimeGenerated, SomeUserField, SomeDimension, BaselineCount, SupportingFieldA, SupportingFieldB
+| order by TimeGenerated desc

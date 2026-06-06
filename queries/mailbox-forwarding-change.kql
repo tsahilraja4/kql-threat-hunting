@@ -1,0 +1,10 @@
+let target_upn = "user@contoso.com";
+let lookback = 30d;
+OfficeActivity
+| where TimeGenerated >= ago(lookback)
+| where OfficeWorkload =~ "Exchange"
+| where UserId =~ target_upn or MailboxOwnerUPN =~ target_upn
+| where Operation in~ ("New-InboxRule", "Set-InboxRule", "Set-Mailbox", "New-TransportRule")
+| where Parameters has_any ("ForwardTo", "ForwardAsAttachmentTo", "RedirectTo", "ForwardingSmtpAddress")
+| project TimeGenerated, UserId, MailboxOwnerUPN, Operation, ClientIP, ClientInfoString, Parameters, ResultStatus, OfficeWorkload
+| order by TimeGenerated desc

@@ -1,0 +1,19 @@
+let target_identity = "user@contoso.com";
+let lookback = 14d;
+let sensitive_actions = dynamic([
+    "Add member to role",
+    "Add eligible member to role",
+    "Add app role assignment to service principal",
+    "Add delegated permission grant",
+    "Consent to application"
+]);
+AuditLogs
+| where TimeGenerated >= ago(lookback)
+| where ActivityDisplayName in~ (sensitive_actions)
+| extend InitiatorUPN = tostring(InitiatedBy.user.userPrincipalName)
+| extend InitiatorApp = tostring(InitiatedBy.app.displayName)
+| mv-expand TargetResource = TargetResources
+| extend TargetDisplayName = tostring(TargetResource.displayName), TargetType = tostring(TargetResource.type)
+| where InitiatorUPN =~ target_identity or TargetDisplayName =~ target_identity
+| project TimeGenerated, ActivityDisplayName, Result, ResultDescription, LoggedByService, InitiatorUPN, InitiatorApp, TargetDisplayName, TargetType, CorrelationId
+| order by TimeGenerated desc

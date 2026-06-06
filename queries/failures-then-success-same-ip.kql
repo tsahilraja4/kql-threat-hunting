@@ -1,0 +1,22 @@
+let target_upn = "user@contoso.com";
+let lookback = 24h;
+let failure_threshold = 10;
+let success_after_window = 2h;
+let failures =
+    SigninLogs
+    | where TimeGenerated >= ago(lookback)
+    | where UserPrincipalName =~ target_upn
+    | where ResultType != 0
+    | summarize FailureCount = count(), FirstFailure = min(TimeGenerated), LastFailure = max(TimeGenerated) by UserPrincipalName, IPAddress;
+let successes =
+    SigninLogs
+    | where TimeGenerated >= ago(lookback)
+    | where UserPrincipalName =~ target_upn
+    | where ResultType == 0
+    | project SuccessTime = TimeGenerated, UserPrincipalName, IPAddress, AppDisplayName, ResourceDisplayName, UserAgent, LocationDetails;
+failures
+| where FailureCount >= failure_threshold
+| join kind=inner successes on UserPrincipalName, IPAddress
+| where SuccessTime between (FirstFailure .. LastFailure + success_after_window)
+| project UserPrincipalName, IPAddress, FailureCount, FirstFailure, LastFailure, SuccessTime, AppDisplayName, ResourceDisplayName, UserAgent, LocationDetails
+| order by SuccessTime desc

@@ -1,0 +1,18 @@
+let target_upn = "user@contoso.com";
+let baseline_window = 30d;
+let detection_window = 1d;
+let baseline_domains =
+    DeviceNetworkEvents
+    | where Timestamp between (ago(baseline_window) .. ago(detection_window))
+    | where InitiatingProcessAccountUpn =~ target_upn
+    | where isnotempty(RemoteUrl)
+    | where RemoteIPType == "Public"
+    | summarize by RemoteUrl;
+DeviceNetworkEvents
+| where Timestamp >= ago(detection_window)
+| where InitiatingProcessAccountUpn =~ target_upn
+| where isnotempty(RemoteUrl)
+| where RemoteIPType == "Public"
+| join kind=leftanti baseline_domains on RemoteUrl
+| project Timestamp, DeviceName, InitiatingProcessAccountUpn, InitiatingProcessFileName, InitiatingProcessCommandLine, RemoteUrl, RemoteIP, RemotePort, Protocol, ReportId
+| order by Timestamp desc

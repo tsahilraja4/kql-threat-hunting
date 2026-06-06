@@ -1,0 +1,19 @@
+let target_upn = "user@contoso.com";
+let baseline_window = 30d;
+let detection_window = 1d;
+let baseline_countries =
+    SigninLogs
+    | where TimeGenerated between (ago(baseline_window) .. ago(detection_window))
+    | where UserPrincipalName =~ target_upn
+    | where ResultType == 0
+    | where isnotempty(Location)
+    | summarize by UserPrincipalName, Country = tostring(Location);
+SigninLogs
+| where TimeGenerated >= ago(detection_window)
+| where UserPrincipalName =~ target_upn
+| where ResultType == 0
+| where isnotempty(Location)
+| extend Country = tostring(Location)
+| join kind=leftanti baseline_countries on UserPrincipalName, Country
+| project TimeGenerated, UserPrincipalName, IPAddress, Country, LocationDetails, AppDisplayName, ResourceDisplayName, UserAgent
+| order by TimeGenerated desc
